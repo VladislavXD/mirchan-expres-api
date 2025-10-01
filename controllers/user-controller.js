@@ -352,32 +352,95 @@ const UserController = {
   searchUsers: async (req, res) => {
     try {
       const { query } = req.query;
-      
-      if (!query || query.length < 2) {
+
+      // Утилита Unicode-нормализации: NFKD, удаление диакритики и не-букв/цифр, toLowerCase
+      const normalize = (str = "") =>
+        str
+          .normalize('NFKD')
+          .replace(/\p{Diacritic}/gu, '')
+          .replace(/[^\p{Letter}\p{Number}]+/gu, '')
+          .toLowerCase();
+
+      const raw = (query || '').toString().trim();
+      const isMention = raw.startsWith('@');
+      const qClean = raw.replace(/^@/, '');
+      const qNorm = normalize(qClean);
+
+      const LIMIT = 12;
+
+      // Блокируем слишком короткие запросы, кроме явного упоминания @x
+      if (!qClean || (qNorm.length < 2 && !(isMention && qClean.length >= 1))) {
         return res.json([]);
       }
 
-      const users = await prisma.user.findMany({
+      // Первичный быстрый поиск по БД (name/email contains, case-insensitive)
+      // Для @-запросов усиливаем startsWith для имени в пост-фильтре ниже
+      const primary = await prisma.user.findMany({
         where: {
-          name: {
-            contains: query,
-            mode: 'insensitive'
-          }
+          OR: [
+            { name: { contains: qClean, mode: 'insensitive' } },
+            { email: { contains: qClean, mode: 'insensitive' } }
+          ]
         },
-        take: 8,
+        take: LIMIT,
         select: {
           id: true,
           name: true,
+          email: true,
           avatarUrl: true,
           bio: true,
           followers: true
         }
       });
 
-      const usersWithFollowCount = users.map(user => ({
-        ...user,
-        followersCount: user.followers?.length || 0,
-        followers: undefined // Убираем массив для экономии трафика
+      // Если результатов мало, делаем расширенный набор кандидатов и фильтруем по нормализованным строкам
+      let results = primary;
+      if (results.length < LIMIT) {
+        const candidates = await prisma.user.findMany({
+          where: {},
+          take: 200,
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            avatarUrl: true,
+            bio: true,
+            followers: true
+          }
+        });
+
+        const seen = new Set(results.map(u => u.id));
+        const extra = candidates.filter(u => {
+          if (seen.has(u.id)) return false;
+          const nName = normalize(u.name || '');
+          const nEmail = normalize(u.email || '');
+          if (isMention) {
+            // Для упоминаний требуем совпадение префикса в нормализованном имени
+            return nName.startsWith(qNorm);
+          }
+          return nName.includes(qNorm) || nEmail.includes(qNorm);
+        });
+
+        results = [...results, ...extra].slice(0, LIMIT);
+      }
+
+      // Сортировка: при @ сначала точные/префиксные совпадения имени
+      if (isMention) {
+        results.sort((a, b) => {
+          const an = normalize(a.name || '');
+          const bn = normalize(b.name || '');
+          const aScore = an.startsWith(qNorm) ? 0 : an.includes(qNorm) ? 1 : 2;
+          const bScore = bn.startsWith(qNorm) ? 0 : bn.includes(qNorm) ? 1 : 2;
+          return aScore - bScore;
+        });
+      }
+
+      const usersWithFollowCount = results.map(user => ({
+        id: user.id,
+        name: user.name,
+        avatarUrl: user.avatarUrl,
+        bio: user.bio,
+        followersCount: user.followers?.length || 0
       }));
 
       res.json(usersWithFollowCount);
