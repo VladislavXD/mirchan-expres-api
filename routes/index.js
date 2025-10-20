@@ -3,7 +3,7 @@ const UserController = require ('../controllers/user-controller.js')
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const { authenticateToken } = require('../middleware/auth.js');
+const { authenticateToken, optionalAuth } = require('../middleware/auth.js');
 const PostController = require('../controllers/post_controller.js');
 const CommentController = require('../controllers/commetn_controller.js');
 const LikeController = require('../controllers/like_controller.js');
@@ -46,19 +46,19 @@ const handleMulterError = (err, req, res, next) => {
 router.post('/register', UserController.register)
 router.post('/login', UserController.login)
 router.post('/auth/google-sync', UserController.googleSync) // Добавляем Google синхронизацию
-router.get('/user/search', authenticateToken, UserController.searchUsers)
-router.get('/user/:id', authenticateToken, UserController.getUserById)
+router.get('/user/search', UserController.searchUsers)
+router.get('/user/:id', optionalAuth, UserController.getUserById) // Опциональная авторизация
 router.get('/current', authenticateToken, UserController.currentUser)
 router.put('/user/:id', authenticateToken, uploads.single('avatar'), handleMulterError, UserController.updateUser)
 
 
 // route posts
 router.post('/posts', authenticateToken, uploads.single('image'), handleMulterError, PostController.createPost)
-router.get('/posts', authenticateToken, PostController.GetAllPosts)
-router.get('/posts/:id', authenticateToken, PostController.GetPostById)
+router.get('/posts', optionalAuth, PostController.GetAllPosts) // Опциональная авторизация
+router.get('/posts/:id', optionalAuth, PostController.GetPostById) // Опциональная авторизация
 router.put('/posts/:id', authenticateToken, uploads.single('image'), handleMulterError, PostController.UpdatePost)
 router.delete('/posts/:id', authenticateToken, PostController.DeletePost)
-router.get('/posts/user/:userId', authenticateToken, PostController.GetPostByUserId)
+router.get('/posts/user/:userId', optionalAuth, PostController.GetPostByUserId) // Опциональная авторизация
 router.post('/posts/view', authenticateToken, PostController.addView)
 router.post('/posts/views/batch', authenticateToken, PostController.addViewsBatch)
 

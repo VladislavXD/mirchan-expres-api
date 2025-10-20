@@ -22,6 +22,23 @@ const authenticateToken = (req, res, next) => {
     })
 }
 
+// Опциональная аутентификация - не требует токен, но использует его если есть
+const optionalAuth = (req, res, next) => {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+    if (!token) {
+        return next();
+    }
+
+    jwt.verify(token, process.env.SECRET_KEY, (err, user) => {
+        if (err) {
+            return next();
+        }
+        req.user = user;
+        next();
+    });
+}
+
 // Middleware для проверки роли админа
 const requireAdmin = async (req, res, next) => {
     try {
@@ -70,6 +87,7 @@ const requireModerator = async (req, res, next) => {
 
 module.exports = { 
     authenticateToken, 
+    optionalAuth,
     requireAdmin, 
     requireModerator 
 }

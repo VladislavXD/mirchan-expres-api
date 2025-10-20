@@ -82,7 +82,8 @@ const PostController = {
         }
     },
     GetAllPosts: async (req, res) => {
-        const userId = req.user.userId;
+        const userId = req.user?.userId || null; 
+        
 
         try{
             const posts = await prisma.post.findMany({
@@ -102,7 +103,7 @@ const PostController = {
             })
             const postWithLikeInfo = posts.map(post => ({
                 ...post,
-                likeByUser: post.likes.some(like => like.userId === userId)
+                likeByUser: userId ? post.likes.some(like => like.userId === userId) : false
             }))
 
             res.json(postWithLikeInfo);

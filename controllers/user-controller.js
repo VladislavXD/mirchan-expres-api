@@ -61,6 +61,7 @@ const UserController = {
           password: passHash,
           name,
           avatarUrl: uploadResult.secure_url, // URL загруженного изображения
+          
         },
       });
 
@@ -169,8 +170,8 @@ const UserController = {
   },
   getUserById: async (req, res) => {
     const { id } = req.params;
-    const userId = req.user.userId;
-
+    const userId = req.user?.userId || null
+    
     try {
       const user = await prisma.user.findUnique({
         where: { id },
@@ -205,13 +206,28 @@ const UserController = {
         return res.status(400).json({ error: "Пользователь не найден" });
       }
 
-      const isFolow = await prisma.follows.findFirst({
-        where: {
-          AND: [{ followerId: userId }, { followingId: id }],
-        },
-      });
 
-      res.json({ ...user, isFolow: Boolean(isFolow) });
+
+        let isFollow = false;
+        if (userId) {
+          const follow = await prisma.follows.findFirst({
+            where: {
+              AND: [
+                { followerId: userId },
+                { followingId: id }
+              ]
+            }
+          });
+          if (follow) {
+            isFollow = true;
+          }
+          
+        }
+
+      
+
+      console.log(`Getting user ${id}, isFollow: ${isFollow}`);
+      res.json({ ...user, isFollow: isFollow});
     } catch (err) {
       console.log("Get current error ", err);
 
@@ -220,7 +236,7 @@ const UserController = {
   },
   updateUser: async (req, res) => {
     const { id } = req.params;
-    const { email, name, dateOfBirth, bio, location, avatarFrameUrl, usernameFrameUrl, backgroundUrl } = req.body;
+    const { email, name, dateOfBirth, bio, location, avatarFrameUrl, usernameFrameUrl, backgroundUrl, status } = req.body;
 
     if (id !== req.user.userId) {
       return res.status(403).json({ error: "Нет доступа" });
@@ -285,6 +301,7 @@ const UserController = {
         data: {
           ...(email && { email }),
           ...(name && { name }),
+          ...(status && { status }),
           ...(newAvatarUrl !== existingUser.avatarUrl && { avatarUrl: newAvatarUrl }),
           ...(dateOfBirth && { dateOfBirth }),
           ...(bio && { bio }),
