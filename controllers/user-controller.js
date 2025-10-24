@@ -5,7 +5,11 @@ const path = require("path");
 const fs = require("fs");
 const jwt = require("jsonwebtoken");
 const { error } = require("console");
-const { cloudinary, getPublicIdFromUrl, deleteFromCloudinary } = require("../utils/cloudinary");
+const {
+  cloudinary,
+  getPublicIdFromUrl,
+  deleteFromCloudinary,
+} = require("../utils/cloudinary");
 const streamifier = require("streamifier");
 
 async function uploadBufferToCloudinary(
@@ -14,7 +18,7 @@ async function uploadBufferToCloudinary(
   folder = "mirchanAvatars"
 ) {
   const { cloudinary } = require("../utils/cloudinary");
-  
+
   return new Promise((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream(
       {
@@ -61,7 +65,6 @@ const UserController = {
           password: passHash,
           name,
           avatarUrl: uploadResult.secure_url, // URL загруженного изображения
-          
         },
       });
 
@@ -84,11 +87,8 @@ const UserController = {
       // Проверяем, существует ли пользователь с таким email или googleId
       let user = await prisma.user.findFirst({
         where: {
-          OR: [
-            { email },
-            { googleId }
-          ]
-        }
+          OR: [{ email }, { googleId }],
+        },
       });
 
       if (user) {
@@ -101,19 +101,19 @@ const UserController = {
             name: name || user.name,
             avatarUrl: avatarUrl || user.avatarUrl,
             lastSeen: new Date(),
-          }
+          },
         });
       } else {
         // Создаем нового пользователя
         user = await prisma.user.create({
           data: {
             email,
-            name: name || email.split('@')[0],
+            name: name || email.split("@")[0],
             avatarUrl,
             googleId,
             provider: "google",
             lastSeen: new Date(),
-          }
+          },
         });
       }
 
@@ -130,7 +130,7 @@ const UserController = {
           avatarUrl: user.avatarUrl,
           provider: user.provider,
         },
-        token
+        token,
       });
     } catch (err) {
       console.error("Google sync error:", err);
@@ -170,8 +170,8 @@ const UserController = {
   },
   getUserById: async (req, res) => {
     const { id } = req.params;
-    const userId = req.user?.userId || null
-    
+    const userId = req.user?.userId || null;
+
     try {
       const user = await prisma.user.findUnique({
         where: { id },
@@ -206,28 +206,20 @@ const UserController = {
         return res.status(400).json({ error: "Пользователь не найден" });
       }
 
-
-
-        let isFollow = false;
-        if (userId) {
-          const follow = await prisma.follows.findFirst({
-            where: {
-              AND: [
-                { followerId: userId },
-                { followingId: id }
-              ]
-            }
-          });
-          if (follow) {
-            isFollow = true;
-          }
-          
+      let isFollow = false;
+      if (userId) {
+        const follow = await prisma.follows.findFirst({
+          where: {
+            AND: [{ followerId: userId }, { followingId: id }],
+          },
+        });
+        if (follow) {
+          isFollow = true;
         }
-
-      
+      }
 
       console.log(`Getting user ${id}, isFollow: ${isFollow}`);
-      res.json({ ...user, isFollow: isFollow});
+      res.json({ ...user, isFollow: isFollow });
     } catch (err) {
       console.log("Get current error ", err);
 
@@ -236,23 +228,72 @@ const UserController = {
   },
   updateUser: async (req, res) => {
     const { id } = req.params;
-    const { email, name, dateOfBirth, bio, location, avatarFrameUrl, usernameFrameUrl, backgroundUrl, status } = req.body;
+    const {
+      email,
+      name,
+      dateOfBirth,
+      bio,
+      location,
+      avatarFrameUrl,
+      usernameFrameUrl,
+      backgroundUrl,
+      status,
+      username,
+    } = req.body;
 
     if (id !== req.user.userId) {
       return res.status(403).json({ error: "Нет доступа" });
     }
-    
+
     try {
       const existingUser = await prisma.user.findUnique({ where: { id } });
 
       if (!existingUser) {
         return res.status(404).json({ error: "Пользователь не найден" });
       }
-
-      if (email) {
+      if (email && email !== existingUser.email) {
         const emailUser = await prisma.user.findFirst({ where: { email } });
         if (emailUser && emailUser.id !== id) {
           return res.status(400).json({ error: "Почта уже используется" });
+        }
+      }
+
+      if (username && username !== existingUser.username) {
+        const usernameExists = await prisma.user.findFirst({
+          where: {
+            username: username,
+            id: { not: id },
+          },
+        });
+        if (usernameExists) {
+          return res.status(400).json({ error: "уже занято" });
+        }
+
+        if (username.length < 3) {
+          return res
+            .status(400)
+            .json({
+              error: "Имя пользователя должно содержать минимум 3 символа",
+            });
+        }
+
+        if (username.length > 20) {
+          return res
+            .status(400)
+            .json({
+              error: "Имя пользователя не может быть длиннее 20 символов",
+            });
+        }
+
+
+        const usernameRegex = /^[a-zA-Z0-9_-]+$/;
+        if (!usernameRegex.test(username)) {
+          return res
+            .status(400)
+            .json({
+              error:
+                "Имя пользователя может содержать только буквы, цифры, _ и -",
+            });
         }
       }
 
@@ -261,61 +302,66 @@ const UserController = {
       // Загрузка нового аватара, если есть файл
       if (req.file) {
         if (!req.file.buffer) {
-          console.error('File buffer is missing! Check multer configuration.');
+          console.error("File buffer is missing! Check multer configuration.");
           return res.status(400).json({ error: "Ошибка загрузки файла" });
         }
-        
+
         try {
           // 1. Удаляем старый аватар из Cloudinary (если он есть)
           if (existingUser.avatarUrl) {
             const publicId = getPublicIdFromUrl(existingUser.avatarUrl);
-            console.log('Old avatar public_id:', publicId);
-            
+            console.log("Old avatar public_id:", publicId);
+
             if (publicId) {
               const deleteResult = await deleteFromCloudinary(publicId);
-              console.log('Delete old avatar result:', deleteResult);
+              console.log("Delete old avatar result:", deleteResult);
             }
           }
 
           // 2. Загружаем новый аватар
           const avatarName = `${name || existingUser.name}_${Date.now()}`;
 
-          
           const uploadResult = await uploadBufferToCloudinary(
-            req.file.buffer, 
+            req.file.buffer,
             avatarName,
             "mirchanAvatars"
           );
 
           newAvatarUrl = uploadResult.secure_url;
-          
         } catch (uploadError) {
-          console.error('Error uploading new avatar:', uploadError);
+          console.error("Error uploading new avatar:", uploadError);
           return res.status(500).json({ error: "Ошибка загрузки аватара" });
         }
       }
 
-      // Обновление пользователя. avatarFrameUrl/backgroundUrl приходят как готовые ссылки (предустановленные варианты)
+      // Обновление пользователя.
       const updatedUser = await prisma.user.update({
         where: { id },
         data: {
           ...(email && { email }),
           ...(name && { name }),
           ...(status && { status }),
-          ...(newAvatarUrl !== existingUser.avatarUrl && { avatarUrl: newAvatarUrl }),
+          ...(username && { username }),
+          ...(newAvatarUrl !== existingUser.avatarUrl && {
+            avatarUrl: newAvatarUrl,
+          }),
           ...(dateOfBirth && { dateOfBirth }),
           ...(bio && { bio }),
           ...(location && { location }),
-          // Добавляем рамку, если прислали новую и она отличается
-          ...(avatarFrameUrl && avatarFrameUrl !== existingUser.avatarFrameUrl && { avatarFrameUrl }),
-          // Добавляем рамку для имени пользователя, если прислали новую и она отличается
-          ...(usernameFrameUrl && usernameFrameUrl !== existingUser.usernameFrameUrl && { usernameFrameUrl }),
-          // Добавляем фон, если прислали новый и он отличается
-          ...(backgroundUrl && backgroundUrl !== existingUser.backgroundUrl && { backgroundUrl }),
+          ...(avatarFrameUrl &&
+            avatarFrameUrl !== existingUser.avatarFrameUrl && {
+              avatarFrameUrl,
+            }),
+          ...(usernameFrameUrl &&
+            usernameFrameUrl !== existingUser.usernameFrameUrl && {
+              usernameFrameUrl,
+            }),
+          ...(backgroundUrl &&
+            backgroundUrl !== existingUser.backgroundUrl && { backgroundUrl }),
         },
       });
 
-      console.log('User updated successfully:', updatedUser.id);
+      console.log("User updated successfully:", updatedUser.id);
       res.json(updatedUser);
     } catch (err) {
       console.error("error user update ", err);
@@ -373,14 +419,14 @@ const UserController = {
       // Утилита Unicode-нормализации: NFKD, удаление диакритики и не-букв/цифр, toLowerCase
       const normalize = (str = "") =>
         str
-          .normalize('NFKD')
-          .replace(/\p{Diacritic}/gu, '')
-          .replace(/[^\p{Letter}\p{Number}]+/gu, '')
+          .normalize("NFKD")
+          .replace(/\p{Diacritic}/gu, "")
+          .replace(/[^\p{Letter}\p{Number}]+/gu, "")
           .toLowerCase();
 
-      const raw = (query || '').toString().trim();
-      const isMention = raw.startsWith('@');
-      const qClean = raw.replace(/^@/, '');
+      const raw = (query || "").toString().trim();
+      const isMention = raw.startsWith("@");
+      const qClean = raw.replace(/^@/, "");
       const qNorm = normalize(qClean);
 
       const LIMIT = 12;
@@ -395,9 +441,9 @@ const UserController = {
       const primary = await prisma.user.findMany({
         where: {
           OR: [
-            { name: { contains: qClean, mode: 'insensitive' } },
-            { email: { contains: qClean, mode: 'insensitive' } }
-          ]
+            { name: { contains: qClean, mode: "insensitive" } },
+            { email: { contains: qClean, mode: "insensitive" } },
+          ],
         },
         take: LIMIT,
         select: {
@@ -406,8 +452,8 @@ const UserController = {
           email: true,
           avatarUrl: true,
           bio: true,
-          followers: true
-        }
+          followers: true,
+        },
       });
 
       // Если результатов мало, делаем расширенный набор кандидатов и фильтруем по нормализованным строкам
@@ -422,15 +468,15 @@ const UserController = {
             email: true,
             avatarUrl: true,
             bio: true,
-            followers: true
-          }
+            followers: true,
+          },
         });
 
-        const seen = new Set(results.map(u => u.id));
-        const extra = candidates.filter(u => {
+        const seen = new Set(results.map((u) => u.id));
+        const extra = candidates.filter((u) => {
           if (seen.has(u.id)) return false;
-          const nName = normalize(u.name || '');
-          const nEmail = normalize(u.email || '');
+          const nName = normalize(u.name || "");
+          const nEmail = normalize(u.email || "");
           if (isMention) {
             // Для упоминаний требуем совпадение префикса в нормализованном имени
             return nName.startsWith(qNorm);
@@ -444,20 +490,20 @@ const UserController = {
       // Сортировка: при @ сначала точные/префиксные совпадения имени
       if (isMention) {
         results.sort((a, b) => {
-          const an = normalize(a.name || '');
-          const bn = normalize(b.name || '');
+          const an = normalize(a.name || "");
+          const bn = normalize(b.name || "");
           const aScore = an.startsWith(qNorm) ? 0 : an.includes(qNorm) ? 1 : 2;
           const bScore = bn.startsWith(qNorm) ? 0 : bn.includes(qNorm) ? 1 : 2;
           return aScore - bScore;
         });
       }
 
-      const usersWithFollowCount = results.map(user => ({
+      const usersWithFollowCount = results.map((user) => ({
         id: user.id,
         name: user.name,
         avatarUrl: user.avatarUrl,
         bio: user.bio,
-        followersCount: user.followers?.length || 0
+        followersCount: user.followers?.length || 0,
       }));
 
       res.json(usersWithFollowCount);
