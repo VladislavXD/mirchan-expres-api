@@ -38,18 +38,28 @@ async function uploadBufferToCloudinary(
 const UserController = {
   register: async (req, res) => {
     const { name, password, email } = req.body;
+    const errors = []
 
     if (!email || !password || !name) {
-      return res.status(400).json({ erro: "Заполните все поля" });
+      errors.push("Заполните все поля");
+
+    }
+
+    if (req.validationErrors && req.validationErrors.length > 0) {
+        errors.push(...req.validationErrors)
     }
 
     try {
       const userExists = await prisma.user.findUnique({ where: { email } });
 
       if (userExists) {
-        return res
-          .status(400)
-          .json({ error: "Данный пользователь существует" });
+        errors.push("Данный пользователь существует");
+      }
+      if (errors.length > 0) {
+        return res.status(400).json({
+          errors: errors,
+          error: errors[0]
+        })
       }
 
       const passHash = await bcrypt.hash(password, 10);
@@ -70,7 +80,7 @@ const UserController = {
 
       res.json(user);
     } catch (err) {
-      console.log("Something went Errror in register ", err);
+      console.error("Register Error", err);
       res.status(500).json({ error: "Internal server error" });
     }
   },
@@ -140,24 +150,32 @@ const UserController = {
 
   login: async (req, res) => {
     const { email, password } = req.body;
+    const errors = []
 
     if (!email || !password) {
-      return res.status(401).json({ error: "Заполните все поля" });
+      errors.push("Заполните все поля");
+
     }
 
     try {
       // проверка почты
       const user = await prisma.user.findUnique({ where: { email } });
       if (!user) {
-        return res.status(400).json({ error: "Неверный логин или пароль" });
+        errors.push("Неверный логин или пароль");
       }
 
       // проверка пароля
       const valid = await bcrypt.compare(password, user.password);
       if (!valid) {
-        return res.status(400).json({ error: "Неверный логин или пароль" });
+        errors.push("Неверный логин или пароль");
       }
 
+      if (errors.length > 0) {
+        return res.status(400).json({
+          errors: errors,
+          error: errors[0]
+        })
+      }
       // jwt token
       const token = jwt.sign({ userId: user.id }, process.env.SECRET_KEY);
 

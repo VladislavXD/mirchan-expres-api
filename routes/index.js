@@ -11,6 +11,32 @@ const FollowController = require('../controllers/follow_controller.js');
 const ChatController = require('../controllers/chat_controller.js');
 const NewsController = require('../controllers/news_controller.js');
 
+// Импорт middleware защиты от спама
+const { 
+  createPostLimiter, 
+  createCommentLimiter, 
+  likeLimiter, 
+  authLimiter,
+  registerLimiter,
+  uploadLimiter,
+  followLimiter 
+} = require('../middleware/rateLimit')
+
+const {
+  validatePost,
+  validateComment,
+  validateRegister,
+  validateLogin,
+  validateProfile,
+  checkDuplicateContent
+} = require('../middleware/validation')
+ 
+const {verifyRecaptcha} = require('../middleware/ReCapcha.js')
+
+
+const { PrismaClient } = require('@prisma/client')
+const prisma = new PrismaClient()
+
 // Конфигурация multer для сохранения файлов в память (для Cloudinary)
 const storage = multer.memoryStorage();
 
@@ -43,20 +69,20 @@ const handleMulterError = (err, req, res, next) => {
 };
 
 /* GET user route. */
-router.post('/register', UserController.register)
-router.post('/login', UserController.login)
-router.post('/auth/google-sync', UserController.googleSync) // Добавляем Google синхронизацию
+router.post('/register', verifyRecaptcha, registerLimiter, validateRegister, UserController.register)
+router.post('/login', verifyRecaptcha, authLimiter, validateLogin, UserController.login)
+router.post('/auth/google-sync', authLimiter, UserController.googleSync) // Добавляем Google синхронизацию
 router.get('/user/search', UserController.searchUsers)
 router.get('/user/:id', optionalAuth, UserController.getUserById) // Опциональная авторизация
 router.get('/current', authenticateToken, UserController.currentUser)
-router.put('/user/:id', authenticateToken, uploads.single('avatar'), handleMulterError, UserController.updateUser)
+router.put('/user/:id', authenticateToken, uploadLimiter, uploads.single('avatar'), handleMulterError, validateProfile, UserController.updateUser)
 
 
 // route posts
-router.post('/posts', authenticateToken, uploads.single('image'), handleMulterError, PostController.createPost)
+router.post('/posts', authenticateToken, createPostLimiter, uploadLimiter, uploads.single('image'), handleMulterError, validatePost, checkDuplicateContent(prisma.post), PostController.createPost)
 router.get('/posts', optionalAuth, PostController.GetAllPosts) // Опциональная авторизация
 router.get('/posts/:id', optionalAuth, PostController.GetPostById) // Опциональная авторизация
-router.put('/posts/:id', authenticateToken, uploads.single('image'), handleMulterError, PostController.UpdatePost)
+router.put('/posts/:id', authenticateToken, uploadLimiter, uploads.single('image'), handleMulterError, validatePost, PostController.UpdatePost)
 router.delete('/posts/:id', authenticateToken, PostController.DeletePost)
 router.get('/posts/user/:userId', optionalAuth, PostController.GetPostByUserId) // Опциональная авторизация
 router.post('/posts/view', authenticateToken, PostController.addView)
@@ -64,20 +90,20 @@ router.post('/posts/views/batch', authenticateToken, PostController.addViewsBatc
 
 
 // comment route
-router.post('/comments', authenticateToken, CommentController.createComment)
+router.post('/comments', authenticateToken, createCommentLimiter, validateComment, checkDuplicateContent(prisma.comment), CommentController.createComment)
 router.delete('/comments/:id', authenticateToken, CommentController.deleteComment)
 
 
 
 
 // like route
-router.post('/likes', authenticateToken, LikeController.likePost)
-router.delete('/likes/:id', authenticateToken, LikeController.unLikePost)
+router.post('/likes', authenticateToken, likeLimiter, LikeController.likePost)
+router.delete('/likes/:id', authenticateToken, likeLimiter, LikeController.unLikePost)
 
 
 // follows route
-router.post('/follow', authenticateToken, FollowController.followUser)
-router.delete('/follow/:id', authenticateToken, FollowController.unfollowUser)
+router.post('/follow', authenticateToken, followLimiter, FollowController.followUser)
+router.delete('/follow/:id', authenticateToken, followLimiter, FollowController.unfollowUser)
 
 // Chat routes
 router.get('/chats', authenticateToken, ChatController.getUserChats)

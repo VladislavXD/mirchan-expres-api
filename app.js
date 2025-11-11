@@ -8,6 +8,10 @@ const indexRouter = require('./routes/index');
 const cors = require('cors')
 require('dotenv').config()
 
+// Импорт middleware для защиты от спама
+const { generalLimiter } = require('./middleware/rateLimit')
+const { helmetConfig, sanitizeData, requestSizeLimit, botProtection, parameterPollutionProtection, checkIpBlock } = require('./middleware/security')
+
 const app = express();
 
 // view engine setup
@@ -55,9 +59,32 @@ app.options('*', (req, res) => {
   res.sendStatus(200);
 });
 
+// ===== ЗАЩИТА ОТ СПАМА И АТАК =====
+
+// 1. Helmet для безопасности заголовков
+app.use(helmetConfig)
+
+// 2. Проверка размера запроса
+app.use(requestSizeLimit)
+
+// 3. Защита от bot/crawler спама
+app.use(botProtection)
+
+// 4. Защита от parameter pollution
+app.use(parameterPollutionProtection)
+
+// 5. Проверка IP блокировки
+app.use(checkIpBlock)
+
+// 6. Общий rate limiter для всех запросов
+app.use(generalLimiter)
+
 app.use(logger('dev'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
+
+// 7. Защита от NoSQL injection
+app.use(sanitizeData)
 app.use(cookieParser());
 // app.use(express.static(path.join(__dirname, 'public')));
 // Не используем view engine, так как это API сервер
