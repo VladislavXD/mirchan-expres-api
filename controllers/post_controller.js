@@ -117,6 +117,10 @@ const PostController = {
         const {id} = req.params;
         const userId = req.user.userId;
 
+        if (!userId){
+            return res.status(401).json({error: "Unauthorized"})
+        }
+
         try{
             const post = await prisma.post.findUnique({
                 where: {id},

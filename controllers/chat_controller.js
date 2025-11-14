@@ -1,5 +1,7 @@
 const { prisma } = require('../prisma/prisma-client');
-const socketManager = require('../socket');
+const axios = require('axios');
+
+const SOCKET_SERVICE_URL = process.env.SOCKET_SERVICE_URL || 'http://localhost:3002';
 
 // Получить список чатов пользователя
 const getUserChats = async (req, res) => {
@@ -59,10 +61,37 @@ const getUserChats = async (req, res) => {
           ...chat,
           otherParticipant,
           unreadCount,
-          isOnline: otherParticipant ? socketManager.isUserOnline(otherParticipant.id) : false
+          isOnline: false // Будет обновлено ниже из socket service
         };
       })
     );
+
+    // Получаем статусы онлайн из socket service
+    try {
+      const userIds = chatsWithParticipants
+        .map(chat => chat.otherParticipant?.id)
+        .filter(Boolean);
+
+      if (userIds.length > 0) {
+        const statusResponse = await axios.post(
+          `${SOCKET_SERVICE_URL}/api/users/online-status`,
+          { userIds },
+          { timeout: 2000 }
+        );
+
+        const onlineStatuses = statusResponse.data;
+
+        // Обновляем isOnline в чатах
+        chatsWithParticipants.forEach(chat => {
+          if (chat.otherParticipant?.id) {
+            chat.isOnline = onlineStatuses[chat.otherParticipant.id] || false;
+          }
+        });
+      }
+    } catch (error) {
+      console.error('Failed to fetch online statuses from socket service:', error.message);
+      // Продолжаем работу даже если socket service недоступен
+    }
 
     res.json(chatsWithParticipants);
   } catch (error) {
@@ -156,12 +185,24 @@ const getOrCreateChat = async (req, res) => {
       })
     );
 
+    // Получаем статус онлайн из socket service
+    let isOnline = false;
+    try {
+      const statusResponse = await axios.get(
+        `${SOCKET_SERVICE_URL}/api/users/${otherUser.id}/online`,
+        { timeout: 2000 }
+      );
+      isOnline = statusResponse.data.isOnline;
+    } catch (error) {
+      console.error('Failed to fetch online status from socket service:', error.message);
+    }
+
     const chatWithDetails = {
       ...chat,
       messages: messagesWithSenders.reverse(), // Сортируем по возрастанию (старые сначала)
       otherParticipant: otherUser,
       unreadCount,
-      isOnline: socketManager.isUserOnline(otherUser.id)
+      isOnline
     };
 
     res.json(chatWithDetails);
