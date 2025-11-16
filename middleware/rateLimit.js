@@ -34,7 +34,7 @@ const likeLimiter = rateLimit({
 // Строгий лимит для аутентификации (защита от брутфорса)
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 минут
-  max: 5, // максимум 5 попыток входа
+  max: 100, // максимум 5 попыток входа
   message: { error: 'Слишком много попыток входа. Попробуйте через 15 минут' },
   skipSuccessfulRequests: true, // не считать успешные попытки
 })

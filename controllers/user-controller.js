@@ -154,27 +154,25 @@ const UserController = {
 
     if (!email || !password) {
       errors.push("Заполните все поля");
-
     }
 
     try {
       // проверка почты
       const user = await prisma.user.findUnique({ where: { email } });
       if (!user) {
-        errors.push("Неверный логин или пароль");
+        return res.status(400).json({
+          errors: ["Неверный логин или пароль"],
+          error: "Неверный логин или пароль"
+        });
       }
 
       // проверка пароля
       const valid = await bcrypt.compare(password, user.password);
       if (!valid) {
-        errors.push("Неверный логин или пароль");
-      }
-
-      if (errors.length > 0) {
         return res.status(400).json({
-          errors: errors,
-          error: errors[0]
-        })
+          errors: ["Неверный логин или пароль"],
+          error: "Неверный логин или пароль"
+        });
       }
       // jwt token
       const token = jwt.sign({ userId: user.id }, process.env.SECRET_KEY);

@@ -11,7 +11,7 @@ const getUserChats = async (req, res) => {
     const chats = await prisma.chat.findMany({
       where: {
         participants: {
-          has: userId
+          has: userId // Работает и в MongoDB и в PostgreSQL
         }
       },
       include: {

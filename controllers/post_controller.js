@@ -333,9 +333,7 @@ const PostController = {
                 updatedPost = await prisma.post.update({
                     where: { id: postId },
                     data: {
-                        views: {
-                            push: userId
-                        }
+                        views: [...existingPost.views, userId] // PostgreSQL/MongoDB совместимо
                     },
                     select: {
                         id: true,
@@ -406,9 +404,7 @@ const PostController = {
                 prisma.post.update({
                     where: { id: post.id },
                     data: {
-                        views: {
-                            push: userId
-                        }
+                        views: [...post.views, userId] // PostgreSQL/MongoDB совместимо
                     }
                 })
             );
