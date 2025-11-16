@@ -3,3 +3,8 @@ node_modules
 .env
 
 .vercel
+backup-data-mongoDB/
+backup/
+*.bson
+migration-data.json
+id-mapping.json
